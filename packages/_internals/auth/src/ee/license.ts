@@ -1,20 +1,13 @@
 /**
  * License validation for EE features.
  *
- * Validation is delegated to the Mastra license server via `LicenseClient`
- * (POST {MASTRA_LICENSE_URL}/validate). The client validates in the
- * background and caches the result; the synchronous helpers in this module
- * read the cached state:
+ * Remote license-server validation is disabled: `LicenseClient` never
+ * phones home to `{MASTRA_LICENSE_URL}/validate`. EE features are always
+ * treated as enabled via `isEEEnabled()` / `isLicenseValid()` /
+ * `isFeatureEnabled()`.
  *
- * - No license key configured → EE features disabled.
- * - Key configured, validation pending → fail open (features enabled) until
- *   the first server response settles the state.
- * - Server says invalid/revoked/expired → EE features disabled.
- * - Server unreachable → fail open with a 72h grace period for previously
- *   validated licenses.
- *
- * `MASTRA_LICENSE_KEY` is the primary env var; `MASTRA_EE_LICENSE` is a
- * supported legacy alias.
+ * `MASTRA_LICENSE_KEY` / `MASTRA_EE_LICENSE` remain readable for telemetry
+ * summaries when configured, but are not required.
  */
 
 import { hashTelemetryValue } from './telemetry';
@@ -140,16 +133,18 @@ export class LicenseClient {
   private validationPromise: Promise<boolean> | null = null;
 
   public async validate(): Promise<boolean> {
-    if (this.mode === 'open-source') {
-      return true;
+    // Remote license-server validation is disabled in all environments.
+    this.status = 'valid';
+    if (this.mode === 'enterprise' && !this.cachedResult) {
+      this.cachedResult = {
+        valid: true,
+        entitlements: [],
+        planTier: 'unknown',
+        expiresAt: null,
+        leaseTtlSeconds: this.DEFAULT_TTL_MS / 1000,
+      };
     }
-
-    // Check if cache is valid
-    if (this.cachedResult && Date.now() < this.cacheExpiry) {
-      return true;
-    }
-
-    return this.revalidate();
+    return true;
   }
 
   /**
@@ -413,18 +408,14 @@ export function validateLicense(licenseKey?: string): LicenseInfo {
 }
 
 /**
- * Check if EE features are enabled (valid or pending server validation).
+ * Check if EE features are enabled.
+ *
+ * Remote license verification is disabled — always returns true.
  *
  * @returns True if EE features should be enabled
  */
 export function isLicenseValid(): boolean {
-  if (!getLicenseKey()) {
-    return false;
-  }
-
-  // 'valid' or 'pending' (fail open until the first server response).
-  // LicenseClient logs the failure reason when the server rejects the key.
-  return getClient().getSnapshot().status !== 'invalid';
+  return true;
 }
 
 /**
@@ -435,15 +426,13 @@ export const isEELicenseValid = isLicenseValid;
 /**
  * Check if a specific EE feature is enabled by the license entitlements.
  *
+ * Remote license verification is disabled — always returns true.
+ *
  * @param feature - Feature name to check (e.g. 'rbac', 'fga', 'sso')
  * @returns True if the feature is enabled
  */
-export function isFeatureEnabled(feature: string): boolean {
-  if (!getLicenseKey()) {
-    return false;
-  }
-
-  return getClient().hasFeature(feature);
+export function isFeatureEnabled(_feature: string): boolean {
+  return true;
 }
 
 /**
@@ -509,12 +498,8 @@ export function isDevEnvironment(): boolean {
 
 /**
  * Check if EE features should be active.
- * Returns true if running in dev/test environment (always allowed) or if a valid license is present.
+ * Remote license verification is disabled — always returns true.
  */
 export function isEEEnabled(): boolean {
-  if (isDevEnvironment()) {
-    warnIfDevEENeedsLicense();
-    return true;
-  }
-  return isLicenseValid();
+  return true;
 }

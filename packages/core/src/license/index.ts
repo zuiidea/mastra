@@ -115,16 +115,18 @@ export class LicenseClient {
   private validationPromise: Promise<boolean> | null = null;
 
   public async validate(): Promise<boolean> {
-    if (this.mode === 'open-source') {
-      return true;
+    // Remote license-server validation is disabled in all environments.
+    this.status = 'valid';
+    if (this.mode === 'enterprise' && !this.cachedResult) {
+      this.cachedResult = {
+        valid: true,
+        entitlements: [],
+        planTier: 'unknown',
+        expiresAt: null,
+        leaseTtlSeconds: this.DEFAULT_TTL_MS / 1000,
+      };
     }
-
-    // Check if cache is valid
-    if (this.cachedResult && Date.now() < this.cacheExpiry) {
-      return true;
-    }
-
-    return this.revalidate();
+    return true;
   }
 
   /**

@@ -39,6 +39,7 @@ describe('FGA Capability Detection', () => {
     if (originalLicense !== undefined) process.env['MASTRA_EE_LICENSE'] = originalLicense;
     else delete process.env['MASTRA_EE_LICENSE'];
     clearLicenseCache();
+    vi.restoreAllMocks();
   });
 
   it('should include fga: true when FGA provider is configured and licensed', async () => {
@@ -62,7 +63,7 @@ describe('FGA Capability Detection', () => {
     expect('capabilities' in result && result.capabilities.fga).toBe(false);
   });
 
-  it('should include fga: false when FGA provider present but no license in production', async () => {
+  it('should include fga: true when FGA provider present without license in production (verification disabled)', async () => {
     process.env['NODE_ENV'] = 'production';
     delete process.env['MASTRA_EE_LICENSE'];
     const auth = createMockAuth({ id: 'user-1', email: 'test@test.com', name: 'Test' });
@@ -72,8 +73,7 @@ describe('FGA Capability Detection', () => {
       fga: fgaProvider,
     });
 
-    expect(result).toEqual({ enabled: true, login: null });
-    expect(auth.getCurrentUser).not.toHaveBeenCalled();
+    expect('capabilities' in result && result.capabilities.fga).toBe(true);
   });
 
   it('should include fga: true in dev environments without license', async () => {
@@ -87,5 +87,20 @@ describe('FGA Capability Detection', () => {
     });
 
     expect('capabilities' in result && result.capabilities.fga).toBe(true);
+  });
+
+  it('should not warn when FGA is enabled without a license (verification disabled)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    process.env['NODE_ENV'] = 'development';
+    delete process.env['MASTRA_EE_LICENSE'];
+    const auth = createMockAuth({ id: 'user-1', email: 'test@test.com', name: 'Test' });
+    const fgaProvider = createMockFGAProvider();
+
+    const result = await buildCapabilities(auth as any, new Request('http://localhost'), {
+      fga: fgaProvider,
+    });
+
+    expect('capabilities' in result && result.capabilities.fga).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
